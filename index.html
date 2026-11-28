@@ -1459,10 +1459,18 @@
         }
 
         // Render PDF pages onto Canvas elements inside container using PDF.js with raw Uint8Array support
+        // Adobe-like reader: proper cMap/standard-font loading (fixes scrambled Arabic glyphs),
+        // continuous scroll of ALL pages with lazy rendering, zoom + page indicator, fullscreen,
+        // and a Google Docs alternative-viewer fallback.
         async function renderPdfInContainer(resolvedMedia, containerEl) {
+            const CMAP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/';
+            const FONT_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/';
+            const fileUrl = (resolvedMedia && typeof resolvedMedia.url === 'string' && /^https?:\/\//i.test(resolvedMedia.url))
+                ? resolvedMedia.url : '';
+
             const pdfSource = (resolvedMedia && resolvedMedia.uint8Array)
-                ? { data: resolvedMedia.uint8Array.slice(0) }
-                : (resolvedMedia && resolvedMedia.url ? resolvedMedia.url : resolvedMedia);
+                ? { data: resolvedMedia.uint8Array.slice(0), cMapUrl: CMAP_URL, cMapPacked: true, standardFontDataUrl: FONT_URL }
+                : { url: (resolvedMedia && resolvedMedia.url ? resolvedMedia.url : resolvedMedia), cMapUrl: CMAP_URL, cMapPacked: true, standardFontDataUrl: FONT_URL };
 
             if (!window['pdfjsLib']) {
                 const fallbackUrl = (resolvedMedia && resolvedMedia.url) ? resolvedMedia.url : resolvedMedia;
@@ -1471,58 +1479,204 @@
             }
 
             containerEl.innerHTML = `
-                <div id="pdf-loading-indicator" class="p-8 text-center space-y-3">
+                <div class="pdf-loading-indicator p-8 text-center space-y-3">
                     <i class="fa-solid fa-circle-notch fa-spin text-3xl text-teal-600"></i>
                     <p class="text-xs font-bold text-slate-600 dark:text-slate-300">جاري فتح صفحات ملف الـ PDF للمذاكرة...</p>
                 </div>
-                <div id="pdf-pages-wrapper" class="max-h-[500px] overflow-y-auto p-3 space-y-4 bg-slate-200 dark:bg-slate-950 flex flex-col items-center"></div>
             `;
 
             try {
                 const loadingTask = window['pdfjsLib'].getDocument(pdfSource);
                 const pdf = await loadingTask.promise;
-                const loader = containerEl.querySelector('#pdf-loading-indicator');
-                if (loader) loader.remove();
 
-                const wrapper = containerEl.querySelector('#pdf-pages-wrapper');
-                const maxPagesToRender = Math.min(pdf.numPages, 25);
-
-                // Page count header
-                const infoBar = document.createElement('div');
-                infoBar.className = "w-full bg-teal-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl flex items-center justify-between shadow sticky top-0 z-10";
-                infoBar.innerHTML = `
-                    <span><i class="fa-solid fa-book-open ml-1"></i> قارئ الملفات السحابي المباشر</span>
-                    <span>إجمالي الصفحات: ${pdf.numPages} صفحة</span>
+                containerEl.innerHTML = `
+                    <div class="pdf-viewer-root flex flex-col rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-950">
+                        <div class="pdf-toolbar flex-none bg-teal-700 text-white px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 shadow z-20">
+                            <span class="text-xs font-black flex items-center gap-1.5"><i class="fa-solid fa-book-open"></i> قارئ الملفات</span>
+                            <span class="pdf-total-pages text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-full"></span>
+                            <span class="pdf-page-indicator text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-full"></span>
+                            <span class="flex-1"></span>
+                            <div class="flex items-center gap-1.5" dir="ltr">
+                                <button type="button" class="pdf-zoom-out w-7 h-7 rounded-lg bg-white/15 hover:bg-white/30 transition flex items-center justify-center" title="تصغير"><i class="fa-solid fa-minus text-[11px]"></i></button>
+                                <span class="pdf-zoom-label text-[11px] font-black w-11 text-center">100%</span>
+                                <button type="button" class="pdf-zoom-in w-7 h-7 rounded-lg bg-white/15 hover:bg-white/30 transition flex items-center justify-center" title="تكبير"><i class="fa-solid fa-plus text-[11px]"></i></button>
+                            </div>
+                            <button type="button" class="pdf-fullscreen-btn px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/30 transition text-[11px] font-bold flex items-center gap-1.5" title="ملء الشاشة"><i class="fa-solid fa-expand"></i><span class="hidden sm:inline">ملء الشاشة</span></button>
+                            <button type="button" class="pdf-open-external px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/30 transition text-[11px] font-bold flex items-center gap-1.5" ${fileUrl ? '' : 'disabled style="opacity:.45;pointer-events:none"'}><i class="fa-solid fa-arrow-up-right-from-square"></i><span class="hidden sm:inline">فتح خارجي</span></button>
+                            <button type="button" class="pdf-alt-toggle px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/30 transition text-[11px] font-bold flex items-center gap-1.5" ${fileUrl ? '' : 'disabled style="opacity:.45;pointer-events:none"'}><i class="fa-solid fa-arrows-rotate"></i><span class="hidden sm:inline">عارض بديل</span></button>
+                        </div>
+                        <div class="pdf-alt-view hidden flex-none bg-slate-100 dark:bg-slate-900"></div>
+                        <div class="pdf-pages-wrapper relative overflow-auto p-3 space-y-4 flex flex-col items-center" style="max-height:70vh"></div>
+                    </div>
                 `;
-                wrapper.appendChild(infoBar);
 
-                for (let pageNum = 1; pageNum <= maxPagesToRender; pageNum++) {
-                    const page = await pdf.getPage(pageNum);
-                    const viewport = page.getViewport({ scale: 1.4 });
-                    const canvas = document.createElement('canvas');
-                    canvas.className = "max-w-full h-auto rounded-xl shadow-md bg-white border border-slate-300";
-                    canvas.height = viewport.height;
-                    canvas.width = viewport.width;
+                const rootEl = containerEl.querySelector('.pdf-viewer-root');
+                const wrapper = containerEl.querySelector('.pdf-pages-wrapper');
+                const altView = containerEl.querySelector('.pdf-alt-view');
+                const pageIndicator = containerEl.querySelector('.pdf-page-indicator');
+                const zoomLabel = containerEl.querySelector('.pdf-zoom-label');
+                containerEl.querySelector('.pdf-total-pages').textContent = `إجمالي الصفحات: ${pdf.numPages} صفحة`;
 
-                    const renderContext = {
-                        canvasContext: canvas.getContext('2d'),
-                        viewport: viewport
-                    };
-                    wrapper.appendChild(canvas);
-                    await page.render(renderContext).promise;
+                const MIN_ZOOM = 0.7, MAX_ZOOM = 3.0, ZOOM_STEP = 0.2;
+                const DPR = Math.min(window.devicePixelRatio || 1, 2);
+                let zoom = 1.0; // 1.0 = fit-to-width
+                let currentPage = 1;
+                let renderGen = 0;
+                let altActive = false;
+
+                // Cache page objects + natural sizes up front so placeholders keep correct aspect ratios
+                const pageInfos = [];
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const vp = page.getViewport({ scale: 1 });
+                    pageInfos.push({ page, w: vp.width, h: vp.height, rendered: false, rendering: false, slot: null });
                 }
+
+                const availWidth = () => Math.max(220, wrapper.clientWidth - 30);
+                const displayScale = (info) => (availWidth() / info.w) * zoom;
+
+                let pageObserver = null;
+
+                async function renderPage(idx) {
+                    const info = pageInfos[idx];
+                    if (!info || info.rendered || info.rendering) return;
+                    info.rendering = true;
+                    const gen = renderGen;
+                    try {
+                        const scale = displayScale(info);
+                        const viewport = info.page.getViewport({ scale: scale * DPR });
+                        const canvas = document.createElement('canvas');
+                        canvas.className = "max-w-full h-auto rounded-xl shadow-md bg-white border border-slate-300";
+                        canvas.width = Math.floor(viewport.width);
+                        canvas.height = Math.floor(viewport.height);
+                        canvas.style.width = Math.floor(viewport.width / DPR) + 'px';
+                        canvas.style.height = Math.floor(viewport.height / DPR) + 'px';
+                        await info.page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+                        if (gen !== renderGen) { info.rendering = false; return; } // zoom changed mid-render: discard
+                        info.slot.innerHTML = '';
+                        info.slot.appendChild(canvas);
+                        info.rendered = true;
+                    } catch (e) {
+                        console.warn('PDF page render failed:', e);
+                    }
+                    info.rendering = false;
+                }
+
+                function buildSlots(keepPage) {
+                    renderGen++;
+                    if (pageObserver) pageObserver.disconnect();
+                    wrapper.innerHTML = '';
+                    const aw = availWidth();
+                    pageInfos.forEach((info, idx) => {
+                        info.rendered = false;
+                        info.rendering = false;
+                        const slot = document.createElement('div');
+                        slot.className = "pdf-page-slot flex-none flex items-center justify-center rounded-xl bg-white/60 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 overflow-hidden";
+                        slot.style.width = Math.floor(aw * zoom) + 'px';
+                        slot.style.aspectRatio = info.w + ' / ' + info.h;
+                        slot.innerHTML = `<span class="text-[11px] font-bold text-slate-400">صفحة ${idx + 1}</span>`;
+                        info.slot = slot;
+                        wrapper.appendChild(slot);
+                    });
+                    pageObserver = new IntersectionObserver((entries) => {
+                        entries.forEach(en => {
+                            if (en.isIntersecting) {
+                                const idx = pageInfos.findIndex(p => p.slot === en.target);
+                                if (idx >= 0) { renderPage(idx); pageObserver.unobserve(en.target); }
+                            }
+                        });
+                    }, { root: wrapper, rootMargin: '600px 0px' });
+                    pageInfos.forEach(info => pageObserver.observe(info.slot));
+                    const target = pageInfos[Math.min(Math.max(keepPage, 1), pdf.numPages) - 1];
+                    if (target && target.slot) wrapper.scrollTop = Math.max(0, target.slot.offsetTop - 8);
+                    updateIndicator();
+                }
+
+                function updateIndicator() {
+                    pageIndicator.textContent = `صفحة ${currentPage} من ${pdf.numPages}`;
+                }
+
+                let scrollTicking = false;
+                wrapper.addEventListener('scroll', () => {
+                    if (scrollTicking) return;
+                    scrollTicking = true;
+                    requestAnimationFrame(() => {
+                        scrollTicking = false;
+                        const mid = wrapper.scrollTop + wrapper.clientHeight * 0.35;
+                        let cur = 1;
+                        for (let i = 0; i < pageInfos.length; i++) {
+                            const s = pageInfos[i].slot;
+                            if (s && s.offsetTop <= mid) cur = i + 1; else break;
+                        }
+                        if (cur !== currentPage) { currentPage = cur; updateIndicator(); }
+                    });
+                });
+
+                function setZoom(next) {
+                    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(next * 10) / 10));
+                    if (clamped === zoom) return;
+                    zoom = clamped;
+                    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+                    buildSlots(currentPage); // re-render all pages at the new zoom, keeping position by page
+                }
+                containerEl.querySelector('.pdf-zoom-in').addEventListener('click', () => setZoom(zoom + ZOOM_STEP));
+                containerEl.querySelector('.pdf-zoom-out').addEventListener('click', () => setZoom(zoom - ZOOM_STEP));
+
+                const fsBtn = containerEl.querySelector('.pdf-fullscreen-btn');
+                fsBtn.addEventListener('click', () => {
+                    if (document.fullscreenElement) document.exitFullscreen();
+                    else if (rootEl.requestFullscreen) rootEl.requestFullscreen();
+                });
+                document.addEventListener('fullscreenchange', () => {
+                    if (!document.body.contains(rootEl)) return; // stale viewer from a closed preview
+                    const isFs = document.fullscreenElement === rootEl;
+                    fsBtn.querySelector('i').className = isFs ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+                    wrapper.style.maxHeight = isFs ? 'calc(100vh - 52px)' : '70vh';
+                    buildSlots(currentPage);
+                });
+
+                if (fileUrl) {
+                    containerEl.querySelector('.pdf-open-external').addEventListener('click', () => window.open(fileUrl, '_blank', 'noopener'));
+                    const altBtn = containerEl.querySelector('.pdf-alt-toggle');
+                    altBtn.addEventListener('click', () => {
+                        altActive = !altActive;
+                        if (altActive) {
+                            altView.innerHTML = `<iframe src="https://docs.google.com/viewer?url=${encodeURIComponent(fileUrl)}&embedded=true" class="w-full border-0" style="height:70vh" allowfullscreen></iframe>`;
+                            altView.classList.remove('hidden');
+                            wrapper.classList.add('hidden');
+                            altBtn.querySelector('span').textContent = 'العارض الأساسي';
+                        } else {
+                            altView.innerHTML = '';
+                            altView.classList.add('hidden');
+                            wrapper.classList.remove('hidden');
+                            altBtn.querySelector('span').textContent = 'عارض بديل';
+                        }
+                    });
+                }
+
+                buildSlots(1);
             } catch (err) {
                 console.warn("PDF.js fallback viewer:", err);
-                const fallbackUrl = (resolvedMedia && resolvedMedia.url) ? resolvedMedia.url : '';
                 containerEl.innerHTML = `
-                    <object data="${fallbackUrl}" type="application/pdf" class="w-full h-[450px] rounded-xl">
+                    <object data="${fileUrl}" type="application/pdf" class="w-full h-[450px] rounded-xl">
                         <div class="p-8 text-center space-y-3">
                             <i class="fa-solid fa-file-pdf text-4xl text-rose-500"></i>
                             <p class="text-sm font-bold">الملف محفوظ وجاهز للفتح أو التحميل المباشر</p>
                             <p class="text-xs text-slate-500">اضغط على زر "فتح في نافذة مستقلة" أو "تحميل الملف مباشرة" بالأسفل.</p>
                         </div>
                     </object>
+                    ${fileUrl ? `
+                    <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+                        <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition flex items-center gap-1.5"><i class="fa-solid fa-arrow-up-right-from-square"></i> فتح في نافذة مستقلة</a>
+                        <button type="button" class="pdf-error-alt-btn px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition flex items-center gap-1.5"><i class="fa-solid fa-arrows-rotate"></i> المحاولة بالعارض البديل</button>
+                    </div>` : ''}
                 `;
+                const errAltBtn = containerEl.querySelector('.pdf-error-alt-btn');
+                if (errAltBtn && fileUrl) {
+                    errAltBtn.addEventListener('click', () => {
+                        containerEl.innerHTML = `<iframe src="https://docs.google.com/viewer?url=${encodeURIComponent(fileUrl)}&embedded=true" class="w-full border-0 rounded-xl" style="height:70vh" allowfullscreen></iframe>`;
+                    });
+                }
             }
         }
 

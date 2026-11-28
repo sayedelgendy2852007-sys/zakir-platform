@@ -2095,6 +2095,137 @@
             });
         }
 
+        // ---- Automatic compression for large files (saves cloud storage space) ----
+        const COMPRESS_LIMIT_BYTES = 1024 * 1024; // 1 MB
+        const COMPRESSIBLE_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+        function browserCanEncodeWebP() {
+            try {
+                const testCanvas = document.createElement('canvas');
+                return testCanvas.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        function canvasToBlobPromise(canvas, type, quality) {
+            return new Promise((resolve) => {
+                try {
+                    canvas.toBlob((blob) => resolve(blob), type, quality);
+                } catch (e) {
+                    resolve(null);
+                }
+            });
+        }
+
+        // Compresses files larger than 1 MB before upload when possible.
+        // Images: resized to max 2048px and re-encoded (WebP/JPEG, PNG fallback for alpha).
+        // PDFs, videos and everything else cannot be reliably compressed in the browser,
+        // so they are returned unchanged with `incompressible: true`.
+        // Any failure falls back silently to the original file.
+        async function compressFileIfNeeded(file) {
+            const result = {
+                file: file,
+                compressed: false,
+                incompressible: false,
+                fromSize: file ? file.size : 0,
+                toSize: file ? file.size : 0
+            };
+            try {
+                if (!file || file.size <= COMPRESS_LIMIT_BYTES) return result;
+
+                if (!COMPRESSIBLE_IMAGE_TYPES.includes((file.type || '').toLowerCase())) {
+                    result.incompressible = true;
+                    return result;
+                }
+
+                // Decode the image (createImageBitmap preferred, <img> fallback)
+                let source = null;
+                let srcW = 0;
+                let srcH = 0;
+                let objectUrl = null;
+                if (window.createImageBitmap) {
+                    try {
+                        source = await createImageBitmap(file);
+                        srcW = source.width;
+                        srcH = source.height;
+                    } catch (e) {
+                        source = null;
+                    }
+                }
+                if (!source) {
+                    objectUrl = URL.createObjectURL(file);
+                    const img = new Image();
+                    await new Promise((resolve, reject) => {
+                        img.onload = resolve;
+                        img.onerror = reject;
+                        img.src = objectUrl;
+                    });
+                    source = img;
+                    srcW = img.naturalWidth;
+                    srcH = img.naturalHeight;
+                }
+                if (!srcW || !srcH) throw new Error('Undecodable image');
+
+                // Resize: max dimension 2048px, keep aspect ratio, never upscale
+                const scale = Math.min(1, 2048 / Math.max(srcW, srcH));
+                const targetW = Math.max(1, Math.round(srcW * scale));
+                const targetH = Math.max(1, Math.round(srcH * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = targetW;
+                canvas.height = targetH;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(source, 0, 0, targetW, targetH);
+                if (source.close) source.close();
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+
+                // Candidate output formats: WebP first (best ratio, keeps transparency),
+                // then JPEG — or PNG for PNG sources when WebP is unavailable (keeps alpha).
+                const formats = [];
+                if (browserCanEncodeWebP()) formats.push('image/webp');
+                if ((file.type || '').toLowerCase() === 'image/png') {
+                    formats.push('image/png');
+                } else {
+                    formats.push('image/jpeg');
+                }
+
+                let bestBlob = null;
+                for (const fmt of formats) {
+                    if (fmt === 'image/png') {
+                        // PNG has no quality setting; only the resize above shrinks it
+                        const blob = await canvasToBlobPromise(canvas, fmt);
+                        if (blob && (!bestBlob || blob.size < bestBlob.size)) bestBlob = blob;
+                    } else {
+                        for (let qi = 85; qi >= 55; qi -= 10) {
+                            const blob = await canvasToBlobPromise(canvas, fmt, qi / 100);
+                            if (!blob) break;
+                            if (!bestBlob || blob.size < bestBlob.size) bestBlob = blob;
+                            if (blob.size <= COMPRESS_LIMIT_BYTES) break;
+                        }
+                    }
+                    if (bestBlob && bestBlob.size <= COMPRESS_LIMIT_BYTES) break;
+                }
+
+                // Only use the compressed version when it is actually smaller
+                if (bestBlob && bestBlob.size < file.size) {
+                    const extByType = { 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/png': '.png' };
+                    const baseName = (file.name || 'image').replace(/\.[^/.]+$/, '') || 'image';
+                    const newName = baseName + (extByType[bestBlob.type] || '.jpg');
+                    result.file = new File([bestBlob], newName, { type: bestBlob.type, lastModified: Date.now() });
+                    result.compressed = true;
+                    result.toSize = bestBlob.size;
+                }
+                return result;
+            } catch (err) {
+                console.warn('File compression skipped, uploading the original file:', err);
+                result.file = file;
+                result.compressed = false;
+                result.incompressible = false;
+                result.toSize = file ? file.size : 0;
+                return result;
+            }
+        }
+
         async function handleMaterialUpload(event) {
             event.preventDefault();
             const submitBtn = document.getElementById('upload-submit-btn');
@@ -2147,6 +2278,23 @@
                 let detectedMimeType = 'application/octet-stream';
 
                 if (selectedDeviceFile) {
+                    // Automatic compression for files larger than 1 MB, before any
+                    // caching/upload step, so the preview, Drive, Supabase Storage
+                    // and the stored size all use the compressed file.
+                    if (selectedDeviceFile.size > COMPRESS_LIMIT_BYTES) {
+                        setUploadProgress(8, "جاري ضغط الملف الكبير لتوفير مساحة التخزين...");
+                        const compResult = await compressFileIfNeeded(selectedDeviceFile);
+                        if (compResult.compressed) {
+                            const fromMB = (compResult.fromSize / (1024 * 1024)).toFixed(2);
+                            const toMB = (compResult.toSize / (1024 * 1024)).toFixed(2);
+                            const savedPct = Math.max(0, Math.round((1 - compResult.toSize / compResult.fromSize) * 100));
+                            showToast(`تم ضغط الملف: من ${fromMB} MB إلى ${toMB} MB (وفّرت ${savedPct}%)`);
+                        } else if (compResult.incompressible) {
+                            showToast("ملفات PDF والفيديو لا يمكن ضغطها داخل المتصفح — ستُرفع كما هي");
+                        }
+                        selectedDeviceFile = compResult.file;
+                    }
+
                     fileName = selectedDeviceFile.name;
                     detectedMimeType = selectedDeviceFile.type || (fileName.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
                     fileSize = (selectedDeviceFile.size / (1024 * 1024)).toFixed(2) + " MB";

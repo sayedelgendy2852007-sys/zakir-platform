@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ذاكر — منصة طلاب المعهد الفني الصحي</title>
+<meta name="description" content="ذاكر — منصة تعليمية لطلاب المعهد الفني الصحي: ملفات وصور وفيديوهات لكل التخصصات، قراءة وتنزيل مجاني.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --emerald:#0e7a5f; --emerald-dark:#0a5c48; --teal:#14b8a6;
+    --bg:#f4faf8; --card:#ffffff; --ink:#12312a; --muted:#5b7269;
+    --line:#dcebe5; --danger:#c0392b; --shadow:0 6px 24px rgba(10,92,72,.10);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  a{color:inherit}
+  button{font-family:inherit;cursor:pointer}
+  input,select{font-family:inherit}
+
+  /* ---------- Header ---------- */
+  header.site{
+    background:linear-gradient(135deg,var(--emerald-dark),var(--emerald) 55%,var(--teal));
+    color:#fff;padding:28px 16px 34px;text-align:center;position:relative;overflow:hidden;
+  }
+  header.site::after{
+    content:"";position:absolute;inset:auto -60px -90px -60px;height:120px;
+    background:rgba(255,255,255,.08);border-radius:50%;
+  }
+  .logo{font-size:3rem;font-weight:900;line-height:1.1;margin:0}
+  .tagline{margin:6px 0 0;font-size:1.05rem;opacity:.92;font-weight:600}
+  .admin-link{
+    position:absolute;top:12px;inset-inline-start:12px;z-index:2;
+    background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);
+    padding:6px 12px;border-radius:999px;font-size:.8rem;font-weight:600;
+  }
+  .admin-link:hover{background:rgba(255,255,255,.25)}
+
+  .wrap{max-width:1100px;margin:0 auto;padding:0 14px}
+
+  /* ---------- Search & filters ---------- */
+  .toolbar{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:14px;margin:-22px auto 18px;position:relative;z-index:3;
+  }
+  .search-row{display:flex;gap:8px}
+  .search-row input{
+    flex:1;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;
+    font-size:1rem;background:#fbfefd;
+  }
+  .search-row input:focus{outline:none;border-color:var(--emerald)}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .filters select{
+    flex:1;min-width:140px;padding:10px;border:1.5px solid var(--line);
+    border-radius:12px;font-size:.95rem;background:#fbfefd;
+  }
+
+  /* ---------- Specialty cards ---------- */
+  .section-title{font-size:1.25rem;font-weight:800;margin:22px 4px 10px}
+  .specialties{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;
+  }
+  .spec-card{
+    background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);
+    padding:16px 10px;text-align:center;font-weight:700;font-size:.98rem;
+    transition:.15s;box-shadow:0 2px 8px rgba(10,92,72,.05);
+  }
+  .spec-card .ico{font-size:1.7rem;display:block;margin-bottom:6px}
+  .spec-card:hover{border-color:var(--emerald);transform:translateY(-2px)}
+  .spec-card.active{border-color:var(--emerald);background:#e9f7f2;color:var(--emerald-dark)}
+
+  /* ---------- Materials grid ---------- */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:30px}
+  .mat-card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;box-shadow:0 2px 10px rgba(10,92,72,.05);display:flex;flex-direction:column;gap:8px;
+  }
+  .mat-kind{font-size:2rem;line-height:1}
+  .mat-title{font-weight:800;font-size:1.05rem;margin:0;word-break:break-word}
+  .mat-meta{color:var(--muted);font-size:.85rem;display:flex;flex-wrap:wrap;gap:6px}
+  .chip{background:#eef6f3;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600}
+  .mat-actions{display:flex;gap:8px;margin-top:auto}
+  .btn{
+    border:none;border-radius:12px;padding:10px 14px;font-weight:700;font-size:.92rem;
+    text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1;
+  }
+  .btn-primary{background:var(--emerald);color:#fff}
+  .btn-primary:hover{background:var(--emerald-dark)}
+  .btn-ghost{background:#eef6f3;color:var(--emerald-dark);border:1px solid var(--line)}
+  .btn-ghost:hover{background:#e0f0ea}
+  .btn-danger{background:#fdecea;color:var(--danger);border:1px solid #f3c1bb;flex:0 0 auto}
+  .btn[disabled]{opacity:.6;cursor:wait}
+
+  .state{
+    text-align:center;color:var(--muted);padding:34px 12px;font-size:1rem;font-weight:600;
+    background:var(--card);border:1px dashed var(--line);border-radius:var(--radius);margin-bottom:30px;
+  }
+  .spinner{
+    width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--emerald);
+    border-radius:50%;margin:0 auto 10px;animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- Modal ---------- */
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(6,40,32,.66);z-index:50;
+    display:none;align-items:center;justify-content:center;padding:14px;
+  }
+  .modal-backdrop.open{display:flex}
+  .modal{
+    background:#fff;border-radius:18px;width:100%;max-width:860px;max-height:92vh;
+    display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35);
+  }
+  .modal-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:12px 16px;border-bottom:1px solid var(--line);
+  }
+  .modal-head h3{margin:0;font-size:1.05rem;font-weight:800;word-break:break-word}
+  .modal-close{background:#eef6f3;border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-weight:800}
+  .modal-body{padding:0;background:#0d1512;display:flex;align-items:center;justify-content:center;min-height:200px}
+  .modal-body iframe{width:100%;height:74vh;border:0;background:#fff}
+  .modal-body img{max-width:100%;max-height:78vh;object-fit:contain}
+  .modal-body video{width:100%;max-height:78vh;background:#000}
+  .modal-foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px}
+
+  /* ---------- Admin ---------- */
+  .admin-panel{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:18px;margin:0 auto 26px;display:none;
+  }
+  .admin-panel.open{display:block}
+  .admin-panel h2{margin:0 0 6px;font-size:1.2rem;font-weight:800}
+  .admin-panel p.hint{color:var(--muted);margin:0 0 14px;font-size:.9rem}
+  .form-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:640px){.form-grid{grid-template-columns:1fr 1fr}}
+  .form-grid .full{grid-column:1/-1}
+  .field label{display:block;font-weight:700;font-size:.9rem;margin-bottom:4px}
+  .field input,.field select{
+    width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;
+    font-size:.97rem;background:#fbfefd;
+  }
+  .field input:focus,.field select:focus{outline:none;border-color:var(--emerald)}
+  .msg{border-radius:12px;padding:10px 12px;font-size:.92rem;font-weight:600;display:none}
+  .msg.err{display:block;background:#fdecea;color:var(--danger);border:1px solid #f3c1bb}
+  .msg.ok{display:block;background:#e9f7f2;color:var(--emerald-dark);border:1px solid #bfe6d8}
+  .admin-list{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+  .admin-row{
+    display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);
+  }
+  .admin-row:last-child{border-bottom:0}
+  .admin-row .t{flex:1;font-weight:700;font-size:.93rem;word-break:break-word}
+  .admin-row .m{color:var(--muted);font-size:.8rem}
+  .progress{height:8px;background:var(--line);border-radius:99px;overflow:hidden;display:none}
+  .progress i{display:block;height:100%;width:0;background:var(--emerald);transition:width .2s}
+
+  footer.site{
+    text-align:center;color:var(--muted);padding:26px 14px 34px;font-weight:600;font-size:.92rem;
+  }
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <button class="admin-link" id="adminToggle" type="button">🔐 دخول المسؤول</button>
+  <h1 class="logo">ذاكر</h1>
+  <p class="tagline">ذاكر — منصة طلاب المعهد الفني الصحي</p>
+</header>
+
+<main class="wrap">
+
+  <!-- Search & filters -->
+  <section class="toolbar" aria-label="بحث وتصفية">
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="ابحث عن مادة بالاسم…" aria-label="بحث">
+    </div>
+    <div class="filters">
+      <select id="filterSpecialty" aria-label="التخصص">
+        <option value="">كل التخصصات</option>
+      </select>
+      <select id="filterYear" aria-label="السنة الدراسية">
+        <option value="">كل السنوات</option>
+        <option value="السنة الأولى">السنة الأولى</option>
+        <option value="السنة الثانية">السنة الثانية</option>
+      </select>
+      <select id="filterKind" aria-label="نوع المادة">
+        <option value="">كل الأنواع</option>
+        <option value="pdf">ملفات PDF</option>
+        <option value="image">صور</option>
+        <option value="video">فيديوهات</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- Admin panel -->
+  <section class="admin-panel" id="adminPanel" aria-label="لوحة المسؤول">
+    <!-- Login form -->
+    <div id="adminLogin">
+      <h2>دخول المسؤول</h2>
+      <p class="hint">هذه المنطقة مخصصة لمسؤول المنصة فقط لرفع المواد وإدارتها.</p>
+      <form id="loginForm" class="form-grid">
+        <div class="field full">
+          <label for="adminPassword">كلمة المرور</label>
+          <input id="adminPassword" type="password" autocomplete="current-password" placeholder="أدخل كلمة المرور" required>
+        </div>
+        <div class="full">
+          <div class="msg" id="loginMsg"></div>
+        </div>
+        <div class="full">
+          <button class="btn btn-primary" id="loginBtn" type="submit" style="width:100%">دخول</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Upload + manage (after login) -->
+    <div id="adminTools" class="hidden">
+      <h2>رفع مادة جديدة</h2>
+      <p class="hint">أنت مسجّل الدخول كمسؤول. المواد المرفوعة تظهر فورًا للزوار.</p>
+      <form id="uploadForm" class="form-grid">
+        <div class="field full">
+          <label for="upTitle">عنوان المادة</label>
+          <input id="upTitle" type="text" placeholder="مثال: ملخص الإحصاء الحيوي — الفصل الأول" required>
+        </div>
+        <div class="field">
+          <label for="upSpecialty">التخصص</label>
+          <select id="upSpecialty" required></select>
+        </div>
+        <div class="field">
+          <label for="upYear">السنة الدراسية</label>
+          <select id="upYear" required>
+            <option value="السنة الأولى">السنة الأولى</option>
+            <option value="السنة الثانية">السنة الثانية</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label for="upFile">الملف (PDF أو صورة أو فيديو)</label>
+          <input id="upFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.mp4,.webm" required>
+        </div>
+        <div class="full">
+          <div class="progress" id="upProgress"><i></i></div>
+        </div>
+        <div class="full">
+          <div class="msg" id="uploadMsg"></div>
+        </div>
+        <div class="full" style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="uploadBtn" type="submit">⬆️ رفع المادة</button>
+          <button class="btn btn-ghost" id="signOutBtn" type="button" style="flex:0 0 auto">تسجيل الخروج</button>
+        </div>
+      </form>
+
+      <div class="admin-list">
+        <h2 style="font-size:1.05rem">إدارة المواد</h2>
+        <div id="adminMaterials"><p class="hint">جارٍ التحميل…</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Specialties -->
+  <h2 class="section-title">التخصصات</h2>
+  <section class="specialties" id="specialtyCards" aria-label="التخصصات"></section>
+
+  <!-- Materials -->
+  <h2 class="section-title">المواد التعليمية</h2>
+  <div id="materialsState" class="state">
+    <div class="spinner"></div>
+    جارٍ تحميل المواد…
+  </div>
+  <section class="grid hidden" id="materialsGrid" aria-label="المواد التعليمية"></section>
+
+</main>
+
+<footer class="site">ذاكر — منصة تعليمية لطلاب المعهد الفني الصحي</footer>
+
+<!-- Preview modal -->
+<div class="modal-backdrop" id="previewBackdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="previewTitle">معاينة</h3>
+      <button class="modal-close" id="previewClose" type="button">✕ إغلاق</button>
+    </div>
+    <div class="modal-body" id="previewBody"></div>
+    <div class="modal-foot">
+      <a class="btn btn-primary" id="previewDownload" href="#" download>⬇️ تنزيل الملف</a>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= CONFIG (تُستبدل القيم عند إعداد Supabase) ================= */
+const SUPABASE_URL = "https://esuwdtwvjpxuxgmcecuu.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVzdXdkdHd2anB4dXhnbWNlY3V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NjU0NDQsImV4cCI6MjExMTQ0MTQ0NH0.xiwX6aHC-4NA4d9jAB-ihdTPmM8JSzZ_z9GIFBsDzLg";
+const ADMIN_EMAIL = "sayedelgendy2852007@gmail.com";
+/* ========================================================================== */
+
+const SPECIALTIES = [
+  { name: "التمريض", icon: "🩺" },
+  { name: "فني المعامل والتحاليل الطبية", icon: "🔬" },
+  { name: "فني الأشعة", icon: "🩻" },
+  { name: "فني الصيدلة", icon: "💊" },
+  { name: "المراقبة الصحية", icon: "🧑‍⚕️" },
+  { name: "فني الأجهزة الطبية", icon: "🖥️" },
+  { name: "فني الأسنان", icon: "🦷" },
+  { name: "الإسعاف والطوارئ", icon: "🚑" },
+  { name: "البصريات", icon: "👓" },
+  { name: "أخرى", icon: "📚" }
+];
+
+const KIND_META = {
+  pdf:   { icon: "📄", label: "ملف PDF" },
+  image: { icon: "🖼️", label: "صورة" },
+  video: { icon: "🎬", label: "فيديو" }
+};
+
+const $ = (id) => document.getElementById(id);
+const configured = !SUPABASE_URL.includes("__SUPABASE") && !SUPABASE_ANON_KEY.includes("__SUPABASE");
+let sb = null;
+if (configured && window.supabase) {
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
+
+let allMaterials = [];
+let activeSpecialty = "";
+
+/* ---------- Helpers ---------- */
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+function fmtSize(bytes) {
+  if (!bytes && bytes !== 0) return "";
+  if (bytes < 1024) return bytes + " بايت";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " كيلوبايت";
+  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " ميجابايت";
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " جيجابايت";
+}
+function fmtDate(iso) {
+  try {
+    return new Date(iso).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
+  } catch (e) { return ""; }
+}
+function kindFromFile(file) {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (ext === "pdf") return "pdf";
+  if (["jpg", "jpeg", "png", "webp"].includes(ext)) return "image";
+  if (["mp4", "webm"].includes(ext)) return "video";
+  return null;
+}
+function showMsg(el, text, ok) {
+  el.textContent = text;
+  el.className = "msg " + (ok ? "ok" : "err");
+}
+function hideMsg(el) { el.className = "msg"; el.textContent = ""; }
+
+/* ---------- Build static UI ---------- */
+function buildSpecialtyUI() {
+  const cards = $("specialtyCards");
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "spec-card active";
+  all.dataset.specialty = "";
+  all.innerHTML = '<span class="ico">🗂️</span>كل التخصصات';
+  cards.appendChild(all);
+  SPECIALTIES.forEach((s) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "spec-card";
+    b.dataset.specialty = s.name;
+    b.innerHTML = '<span class="ico">' + s.icon + "</span>" + esc(s.name);
+    cards.appendChild(b);
+  });
+  cards.addEventListener("click", (e) => {
+    const card = e.target.closest(".spec-card");
+    if (!card) return;
+    activeSpecialty = card.dataset.specialty;
+    $("filterSpecialty").value = activeSpecialty;
+    cards.querySelectorAll(".spec-card").forEach((c) => c.classList.toggle("active", c === card));
+    renderMaterials();
+  });
+
+  const filterSel = $("filterSpecialty");
+  SPECIALTIES.forEach((s) => {
+    const o = document.createElement("option");
+    o.value = s.name; o.textContent = s.name;
+    filterSel.appendChild(o);
+  });
+  const upSel = $("upSpecialty");
+  SPECIALTIES.forEach((s) => {
+    const o = document.createElement("option");
+    o.value = s.name; o.textContent = s.name;
+    upSel.appendChild(o);
+  });
+}
+
+/* ---------- Materials (public) ---------- */
+async function loadMaterials() {
+  const state = $("materialsState");
+  const grid = $("materialsGrid");
+  if (!sb) {
+    state.innerHTML = "المنصة قيد الإعداد حاليًا — ستتوفر المواد قريبًا بإذن الله.";
+    return;
+  }
+  state.innerHTML = '<div class="spinner"></div>جارٍ تحميل المواد…';
+  state.classList.remove("hidden");
+  grid.classList.add("hidden");
+  const { data, error } = await sb
+    .from("materials")
+    .select("*")
+    .order("created_at", { ascending: false });
+  if (error) {
+    state.textContent = "حدث خطأ أثناء تحميل المواد. حاول تحديث الصفحة.";
+    return;
+  }
+  allMaterials = data || [];
+  renderMaterials();
+  renderAdminList();
+}
+
+function currentFilters() {
+  return {
+    q: $("searchInput").value.trim().toLowerCase(),
+    specialty: $("filterSpecialty").value,
+    year: $("filterYear").value,
+    kind: $("filterKind").value
+  };
+}
+
+function renderMaterials() {
+  const state = $("materialsState");
+  const grid = $("materialsGrid");
+  const f = currentFilters();
+  const list = allMaterials.filter((m) => {
+    if (f.specialty && m.specialty !== f.specialty) return false;
+    if (f.year && m.year !== f.year) return false;
+    if (f.kind && m.kind !== f.kind) return false;
+    if (f.q && !(m.title || "").toLowerCase().includes(f.q)) return false;
+    return true;
+  });
+
+  grid.innerHTML = "";
+  if (!allMaterials.length) {
+    state.textContent = "لا توجد مواد مرفوعة بعد — ترقّب جديد المواد قريبًا.";
+    state.classList.remove("hidden");
+    grid.classList.add("hidden");
+    return;
+  }
+  if (!list.length) {
+    state.textContent = "لا توجد مواد مطابقة لبحثك أو للتصفية الحالية.";
+    state.classList.remove("hidden");
+    grid.classList.add("hidden");
+    return;
+  }
+  state.classList.add("hidden");
+  grid.classList.remove("hidden");
+
+  list.forEach((m) => {
+    const meta = KIND_META[m.kind] || KIND_META.pdf;
+    const card = document.createElement("article");
+    card.className = "mat-card";
+    card.innerHTML =
+      '<div class="mat-kind">' + meta.icon + "</div>" +
+      '<h3 class="mat-title">' + esc(m.title) + "</h3>" +
+      '<div class="mat-meta">' +
+        '<span class="chip">' + esc(m.specialty) + "</span>" +
+        '<span class="chip">' + esc(m.year) + "</span>" +
+        '<span class="chip">' + meta.label + "</span>" +
+        (m.size_bytes ? '<span class="chip">' + esc(fmtSize(m.size_bytes)) + "</span>" : "") +
+        '<span class="chip">' + esc(fmtDate(m.created_at)) + "</span>" +
+      "</div>" +
+      '<div class="mat-actions">' +
+        '<button class="btn btn-primary" type="button">👁️ قراءة / مشاهدة</button>' +
+        '<a class="btn btn-ghost" href="' + esc(m.file_url) + '" download target="_blank" rel="noopener">⬇️ تنزيل</a>' +
+      "</div>";
+    card.querySelector(".btn-primary").addEventListener("click", () => openPreview(m));
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- Preview ---------- */
+function openPreview(m) {
+  $("previewTitle").textContent = m.title || "معاينة";
+  const body = $("previewBody");
+  body.innerHTML = "";
+  if (m.kind === "pdf") {
+    const ifr = document.createElement("iframe");
+    ifr.src = m.file_url;
+    ifr.title = m.title || "PDF";
+    body.appendChild(ifr);
+  } else if (m.kind === "image") {
+    const img = document.createElement("img");
+    img.src = m.file_url;
+    img.alt = m.title || "";
+    body.appendChild(img);
+  } else if (m.kind === "video") {
+    const v = document.createElement("video");
+    v.src = m.file_url;
+    v.controls = true;
+    v.playsInline = true;
+    body.appendChild(v);
+  }
+  const dl = $("previewDownload");
+  dl.href = m.file_url;
+  dl.setAttribute("download", "");
+  $("previewBackdrop").classList.add("open");
+  document.body.style.overflow = "hidden";
+}
+function closePreview() {
+  $("previewBackdrop").classList.remove("open");
+  $("previewBody").innerHTML = "";
+  document.body.style.overflow = "";
+}
+
+/* ---------- Admin ---------- */
+function renderAdminList() {
+  const box = $("adminMaterials");
+  if (!box) return;
+  if (!allMaterials.length) {
+    box.innerHTML = '<p class="hint">لا توجد مواد بعد.</p>';
+    return;
+  }
+  box.innerHTML = "";
+  allMaterials.forEach((m) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.innerHTML =
+      '<div class="t">' + esc(m.title) +
+      '<div class="m">' + esc(m.specialty) + " • " + esc(m.year) + " • " + esc(fmtDate(m.created_at)) + "</div></div>";
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn btn-danger";
+    del.textContent = "🗑️ حذف";
+    del.addEventListener("click", () => deleteMaterial(m, del));
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+
+async function deleteMaterial(m, btn) {
+  if (!confirm("حذف المادة «" + m.title + "» نهائيًا؟")) return;
+  btn.disabled = true;
+  btn.textContent = "جارٍ الحذف…";
+  if (m.file_path) {
+    const { error: stErr } = await sb.storage.from("materials").remove([m.file_path]);
+    if (stErr) { /* continue to delete the row anyway */ }
+  }
+  const { error } = await sb.from("materials").delete().eq("id", m.id);
+  if (error) {
+    alert("حدث خطأ أثناء الحذف: " + error.message);
+    btn.disabled = false;
+    btn.textContent = "🗑️ حذف";
+    return;
+  }
+  allMaterials = allMaterials.filter((x) => x.id !== m.id);
+  renderMaterials();
+  renderAdminList();
+}
+
+async function checkSession() {
+  if (!sb) return;
+  const { data } = await sb.auth.getSession();
+  if (data && data.session) {
+    $("adminLogin").classList.add("hidden");
+    $("adminTools").classList.remove("hidden");
+  }
+}
+
+function wireAdmin() {
+  $("adminToggle").addEventListener("click", () => {
+    const p = $("adminPanel");
+    p.classList.toggle("open");
+    if (p.classList.contains("open")) p.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("loginMsg");
+    hideMsg(msg);
+    if (!sb) { showMsg(msg, "المنصة قيد الإعداد — لم يتم ربط قاعدة البيانات بعد.", false); return; }
+    const btn = $("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "جارٍ الدخول…";
+    const password = $("adminPassword").value;
+    const { error } = await sb.auth.signInWithPassword({ email: ADMIN_EMAIL, password: password });
+    btn.disabled = false;
+    btn.textContent = "دخول";
+    if (error) {
+      showMsg(msg, "كلمة المرور غير صحيحة. حاول مرة أخرى.", false);
+      return;
+    }
+    $("adminPassword").value = "";
+    $("adminLogin").classList.add("hidden");
+    $("adminTools").classList.remove("hidden");
+    renderAdminList();
+  });
+
+  $("signOutBtn").addEventListener("click", async () => {
+    if (sb) await sb.auth.signOut();
+    $("adminTools").classList.add("hidden");
+    $("adminLogin").classList.remove("hidden");
+  });
+
+  $("uploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("uploadMsg");
+    hideMsg(msg);
+    if (!sb) { showMsg(msg, "المنصة قيد الإعداد — لم يتم ربط قاعدة البيانات بعد.", false); return; }
+    const file = $("upFile").files[0];
+    if (!file) { showMsg(msg, "اختر ملفًا أولًا.", false); return; }
+    const kind = kindFromFile(file);
+    if (!kind) {
+      showMsg(msg, "نوع الملف غير مدعوم. الأنواع المسموحة: PDF، صور (JPG/PNG/WebP)، فيديو (MP4/WebM).", false);
+      return;
+    }
+    const btn = $("uploadBtn");
+    const bar = $("upProgress");
+    const fill = bar.querySelector("i");
+    btn.disabled = true;
+    btn.textContent = "جارٍ الرفع…";
+    bar.style.display = "block";
+    fill.style.width = "35%";
+    try {
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      const uniquePath = Date.now() + "-" + Math.random().toString(36).slice(2, 10) + "." + ext;
+      const { error: upErr } = await sb.storage.from("materials").upload(uniquePath, file, {
+        cacheControl: "3600",
+        upsert: false,
+        contentType: file.type || undefined
+      });
+      if (upErr) throw upErr;
+      fill.style.width = "70%";
+      const { data: pub } = sb.storage.from("materials").getPublicUrl(uniquePath);
+      const fileUrl = pub.publicUrl;
+      const { data: inserted, error: insErr } = await sb
+        .from("materials")
+        .insert({
+          title: $("upTitle").value.trim(),
+          specialty: $("upSpecialty").value,
+          year: $("upYear").value,
+          kind: kind,
+          file_url: fileUrl,
+          file_path: uniquePath,
+          size_bytes: file.size
+        })
+        .select()
+        .single();
+      if (insErr) throw insErr;
+      fill.style.width = "100%";
+      showMsg(msg, "تم رفع المادة بنجاح وهي ظاهرة الآن للزوار ✅", true);
+      $("uploadForm").reset();
+      if (inserted) allMaterials.unshift(inserted);
+      renderMaterials();
+      renderAdminList();
+    } catch (err) {
+      showMsg(msg, "حدث خطأ أثناء الرفع: " + (err && err.message ? err.message : "حاول مرة أخرى"), false);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "⬆️ رفع المادة";
+      setTimeout(() => { bar.style.display = "none"; fill.style.width = "0"; }, 800);
+    }
+  });
+}
+
+/* ---------- Wire up ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  buildSpecialtyUI();
+  wireAdmin();
+  ["searchInput", "filterSpecialty", "filterYear", "filterKind"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      if (id === "filterSpecialty") {
+        activeSpecialty = $("filterSpecialty").value;
+        document.querySelectorAll(".spec-card").forEach((c) =>
+          c.classList.toggle("active", c.dataset.specialty === activeSpecialty));
+      }
+      renderMaterials();
+    });
+  });
+  $("previewClose").addEventListener("click", closePreview);
+  $("previewBackdrop").addEventListener("click", (e) => {
+    if (e.target === $("previewBackdrop")) closePreview();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePreview(); });
+  checkSession();
+  loadMaterials();
+});
+</script>
+</body>
+</html>

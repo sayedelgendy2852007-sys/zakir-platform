@@ -46,6 +46,15 @@
         body {
             font-family: 'Cairo', sans-serif;
         }
+        /* Prevent any horizontal overflow on phones/small screens */
+        html, body {
+            overflow-x: hidden;
+            overflow-x: clip;
+            max-width: 100%;
+        }
+        img, video, canvas, iframe, svg {
+            max-width: 100%;
+        }
         /* Custom Scrollbar */
         ::-webkit-scrollbar {
             width: 8px;
@@ -97,15 +106,15 @@
 
     <!-- Navigation Header -->
     <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shadow-sm">
-        <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
+        <div class="max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 min-h-[5rem] py-2 sm:py-0 flex flex-wrap items-center justify-between gap-3">
             
             <!-- Brand Logo -->
             <div class="flex items-center gap-3">
                 <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-emerald-700 flex items-center justify-center text-white shadow-lg shadow-teal-500/25">
                     <i class="fa-solid fa-staff-snake text-2xl"></i>
                 </div>
-                <div>
-                    <div class="flex items-center gap-2">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
                         <h1 class="text-2xl font-black tracking-tight bg-gradient-to-l from-teal-600 to-emerald-500 bg-clip-text text-transparent">
                             ذاكِــر
                         </h1>
@@ -128,7 +137,7 @@
             </div>
 
             <!-- Action Buttons (Pomodoro, Theme, Owner Access) -->
-            <div class="flex items-center gap-2 sm:gap-3">
+            <div class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
                 
                 <!-- Direct Download index.html Button -->
                 <button onclick="downloadSiteAsIndexHtml()" class="p-2.5 sm:px-3.5 sm:py-2 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition" title="تحميل الموقع كملف index.html">
